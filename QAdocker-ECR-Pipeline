@@ -1,0 +1,70 @@
+
+pipeline {
+    agent any
+
+    environment {
+        AWS_REGION = 'ap-south-1'
+        ECR_REGISTRY = '738385002979.dkr.ecr.ap-south-1.amazonaws.com'
+        ECR_REPO = 'myapp'
+        IMAGE_NAME = 'java-multistage-app'
+    }
+
+    stages {
+
+        stage('Checkout') {
+            steps {
+                git branch: 'main',
+                    url: 'https://github.com/ushaa-2611/QAdocker-demo.git'
+            }
+        }
+
+        stage('Build Docker Image') {
+            steps {
+                sh '''
+                    docker build -f dockerfile \
+                    -t ${IMAGE_NAME}:v${BUILD_NUMBER} .
+                '''
+            }
+        }
+
+        stage('Test Image') {
+            steps {
+                sh '''
+                    docker run --rm \
+                    ${IMAGE_NAME}:v${BUILD_NUMBER} \
+                    cat /app/message.txt
+                '''
+            }
+        }
+
+        stage('Tag Image') {
+            steps {
+                sh '''
+                    docker tag ${IMAGE_NAME}:v${BUILD_NUMBER} \
+                    ${ECR_REGISTRY}/${ECR_REPO}:v${BUILD_NUMBER}
+                '''
+            }
+        }
+
+        stage('ECR Login') {
+            steps {
+                sh '''
+                    aws ecr get-login-password \
+                    --region ${AWS_REGION} |
+                    docker login \
+                    --username AWS \
+                    --password-stdin ${ECR_REGISTRY}
+                '''
+            }
+        }
+
+        stage('Push to ECR') {
+            steps {
+                sh '''
+                    docker push \
+                    ${ECR_REGISTRY}/${ECR_REPO}:v${BUILD_NUMBER}
+                '''
+            }
+        }
+    }
+}
